@@ -1,0 +1,71 @@
+name: CI - Integration, Dependency, and UI Testing
+
+on: [push, pull_request]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        working-directory: ./app
+        run: npm ci
+      - name: Package build
+        run: tar -czvf app-build.tar.gz app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-build
+          path: app-build.tar.gz
+
+  dependency-check:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run OWASP Dependency Check
+        uses: dependency-check/Dependency-Check_Action@main
+        with:
+          project: "password-app"
+          path: "./app"
+          format: "HTML"
+          out: "dependency-check-report"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dependency-Check-Report
+          path: dependency-check-report
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    container:
+      image: node:20
+      options: --network-alias=testserver
+    services:
+      selenium:
+        image: selenium/standalone-chrome
+        options: --shm-size=2g
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-build
+      - run: tar -xzvf app-build.tar.gz
+      - name: Install dependencies
+        working-directory: ./app
+        run: npm ci
+      - name: Run integration tests
+        working-directory: ./app
+        run: node tests/integration.test.js
+      - name: Start the app
+        working-directory: ./app
+        run: |
+          nohup node server.js > server.log 2>&1 &
+          sleep 5
+      - name: Run UI tests over HTTP
+        working-directory: ./app
+        env:
+          APP_URL: http://testserver:3000
+          SELENIUM_URL: http://selenium:4444/wd/hub
+        run: node tests/ui.test.mjs
