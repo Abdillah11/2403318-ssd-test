@@ -14,7 +14,7 @@ jobs:
         working-directory: ./app
         run: npm ci
       - name: Package build
-        run: tar -czvf app-build.tar.gz app
+        run: tar -czvf app-build.tar.gz app db-init
       - uses: actions/upload-artifact@v4
         with:
           name: app-build
@@ -47,22 +47,53 @@ jobs:
       selenium:
         image: selenium/standalone-chrome
         options: --shm-size=2g
+      db:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: rootpass
+          MYSQL_DATABASE: appdb
+          MYSQL_USER: appuser
+          MYSQL_PASSWORD: apppass
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: app-build
       - run: tar -xzvf app-build.tar.gz
+
+      - name: Install MySQL client
+        run: apt-get update && apt-get install -y default-mysql-client
+
+      - name: Load common passwords into test database
+        run: |
+          mysql -h db -u root -prootpass appdb -e "CREATE TABLE IF NOT EXISTS common_passwords (password VARCHAR(255) PRIMARY KEY);"
+          mysql -h db -u root -prootpass --local-infile=1 appdb -e "SET GLOBAL local_infile=1; LOAD DATA LOCAL INFILE 'db-init/100k-most-used-passwords-NCSC.txt' INTO TABLE common_passwords LINES TERMINATED BY '\n';"
+
       - name: Install dependencies
         working-directory: ./app
         run: npm ci
+
       - name: Start the app
         working-directory: ./app
+        env:
+          DB_HOST: db
+          DB_USER: appuser
+          DB_PASSWORD: apppass
+          DB_NAME: appdb
         run: |
           nohup node server.js > server.log 2>&1 &
           sleep 5
+
       - name: Run integration tests
         working-directory: ./app
         run: node tests/integration.test.js
+
       - name: Run UI tests over HTTP
         working-directory: ./app
         env:
