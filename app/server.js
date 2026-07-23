@@ -1,9 +1,10 @@
 const express = require('express');
 const mysql = require('mysql2/promise');
-const path = require('path');
-const fs = require('fs');
+const path = require('node:path');
+const fs = require('node:fs');
 
 const app = express();
+app.disable('x-powered-by');
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 
