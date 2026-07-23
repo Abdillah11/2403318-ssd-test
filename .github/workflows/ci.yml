@@ -55,14 +55,14 @@ jobs:
       - name: Install dependencies
         working-directory: ./app
         run: npm ci
-      - name: Run integration tests
-        working-directory: ./app
-        run: node tests/integration.test.js
       - name: Start the app
         working-directory: ./app
         run: |
           nohup node server.js > server.log 2>&1 &
           sleep 5
+      - name: Run integration tests
+        working-directory: ./app
+        run: node tests/integration.test.js
       - name: Run UI tests over HTTP
         working-directory: ./app
         env:
