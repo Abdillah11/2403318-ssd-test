@@ -37,6 +37,26 @@ jobs:
           name: Dependency-Check-Report
           path: dependency-check-report
 
+  eslint-security:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        working-directory: ./app
+        run: npm ci
+      - name: Run ESLint security scan
+        working-directory: ./app
+        run: npx eslint . --format=@microsoft/eslint-formatter-sarif --output-file=eslint-results.sarif
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ESLint-Security-Report
+          path: app/eslint-results.sarif
+
   test:
     needs: build
     runs-on: ubuntu-latest
@@ -66,19 +86,15 @@ jobs:
         with:
           name: app-build
       - run: tar -xzvf app-build.tar.gz
-
       - name: Install MySQL client
         run: apt-get update && apt-get install -y default-mysql-client
-
       - name: Load common passwords into test database
         run: |
           mysql -h db -u root -prootpass appdb -e "CREATE TABLE IF NOT EXISTS common_passwords (password VARCHAR(255) PRIMARY KEY);"
           mysql -h db -u root -prootpass --local-infile=1 appdb -e "SET GLOBAL local_infile=1; LOAD DATA LOCAL INFILE 'db-init/100k-most-used-passwords-NCSC.txt' INTO TABLE common_passwords LINES TERMINATED BY '\n';"
-
       - name: Install dependencies
         working-directory: ./app
         run: npm ci
-
       - name: Start the app
         working-directory: ./app
         env:
@@ -89,11 +105,9 @@ jobs:
         run: |
           nohup node server.js > server.log 2>&1 &
           sleep 5
-
       - name: Run integration tests
         working-directory: ./app
         run: node tests/integration.test.js
-
       - name: Run UI tests over HTTP
         working-directory: ./app
         env:
